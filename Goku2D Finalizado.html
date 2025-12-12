@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Goku 2D</title>
+  <style>
+    html, body { margin: 0; height: 100%; width: 100%; background: #000; overflow: hidden; }
+    #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+    .hud {
+      position: absolute; left: 50%; transform: translateX(-50%); top: 10px;
+      color: #fff; font-family: sans-serif; font-size: 18px; text-shadow: 0 1px 2px #000;
+      user-select: none; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div class="hud" id="hud">Goku 2D</div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const GRAVITY = 1.0;
+    const MOVE_SPEED = 4.0;
+    const JUMP_VELOCITY = -22;
+    const GROUND_HEIGHT = 0.30; // chão a 30% da altura do fundo
+
+    // Fundo
+    const background = new Image();
+    background.src = 'assets/background.png';
+
+    // Sprites do Goku
+    const gokuIdle = new Image(); gokuIdle.src = 'assets/goku_idle.png';
+    const gokuWalk = new Image(); gokuWalk.src = 'assets/goku_walk.png';
+    const gokuJump = new Image(); gokuJump.src = 'assets/goku_jump.png';
+    const gokuAttack = new Image(); gokuAttack.src = 'assets/goku_attack.png';
+
+    const player = { x: 100, y: 0, vx: 0, vy: 0, width: 64, height: 64, facing: 1, state: 'idle', onGround: false };
+
+    const keys = { left: false, right: false, jump: false };
+    let groundY = canvas.height - 100;
+    let bgReady = false;
+
+    let isAttacking = false, attackTimer = 0, ATTACK_DURATION = 20;
+
+    background.onload = () => {
+      bgReady = true;
+      groundY = canvas.height - Math.floor(background.height * GROUND_HEIGHT);
+      player.y = groundY - player.height;
+    };
+
+    gokuIdle.onload = () => {
+      const targetHeight = 400;
+      const ratio = gokuIdle.width / gokuIdle.height;
+      player.height = targetHeight;
+      player.width = Math.floor(targetHeight * ratio);
+      player.y = groundY - player.height;
+    };
+
+    // Controles
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'ArrowLeft') keys.left = true;
+      if (e.code === 'ArrowRight') keys.right = true;
+      if (e.code === 'Space') keys.jump = true;
+      if (e.code === 'KeyV' && !isAttacking) {
+        isAttacking = true; attackTimer = ATTACK_DURATION; player.state = 'attack';
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowLeft') keys.left = false;
+      if (e.code === 'ArrowRight') keys.right = false;
+      if (e.code === 'Space') keys.jump = false;
+    });
+
+    function update() {
+      player.vx = 0;
+      if (!isAttacking) {
+        if (keys.left) { player.vx = -MOVE_SPEED; player.facing = -1; }
+        if (keys.right){ player.vx =  MOVE_SPEED; player.facing =  1; }
+      }
+      if (keys.jump && player.onGround) {
+        player.vy = JUMP_VELOCITY;
+        player.onGround = false;
+        player.state = 'jump';
+      }
+
+      player.vy += GRAVITY;
+      player.x += player.vx;
+      player.y += player.vy;
+
+      if (player.y + player.height >= groundY) {
+        player.y = groundY - player.height;
+        player.vy = 0;
+        player.onGround = true;
+      } else {
+        player.onGround = false;
+      }
+
+      if (!isAttacking && player.onGround) {
+        player.state = player.vx === 0 ? 'idle' : 'walk';
+      }
+
+      if (player.y < 0) { player.y = 0; player.vy = 0; }
+      if (player.x > canvas.width) { player.x = -player.width; }
+      else if (player.x + player.width < 0) { player.x = canvas.width; }
+
+      if (isAttacking) {
+        attackTimer--;
+        if (attackTimer <= 0) {
+          isAttacking = false;
+          player.state = player.onGround ? (player.vx === 0 ? 'idle' : 'walk') : 'jump';
+        }
+      }
+    }
+
+    function drawBackground() {
+      if (!bgReady) {
+        ctx.fillStyle = '#87CEEB';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      ctx.drawImage(background, 0, 0, background.width, background.height, 0, 0, canvas.width, canvas.height);
+    }
+
+    function drawPlayer() {
+      let sprite = gokuIdle;
+      if (player.state === 'attack') sprite = gokuAttack;
+      else if (player.state === 'walk') sprite = gokuWalk;
+      else if (player.state === 'jump') sprite = gokuJump;
+
+      const drawX = Math.floor(player.x), drawY = Math.floor(player.y);
+      ctx.save();
+      if (player.facing === -1) {
+        ctx.translate(drawX + player.width, drawY);
+        ctx.scale(-1, 1);
+        ctx.drawImage(sprite, 0, 0, sprite.width, sprite.height, 0, 0, player.width, player.height);
+      } else {
+        ctx.drawImage(sprite, 0, 0, sprite.width, sprite.height, drawX, drawY, player.width, player.height);
+      }
+      ctx.restore();
+    }
+
+    function loop() {
+      update();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBackground();
+      drawPlayer();
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
